@@ -1,8 +1,8 @@
-# fleet
+# multiagent-dispatch
 
 A Claude Code skill for **hands-off, multi-terminal investigations**.
 
-You bring the questions. `fleet` handles everything around them: decomposition guidance, the file-based coordination protocol, scaffolding, launch instructions, a coordinator that loops until everyone's done, and a synthesis. The coordinator's polling interval is **auto-tuned to your project's actual size** — not a fixed guess.
+You bring the questions. `multiagent-dispatch` handles everything around them: decomposition guidance, the file-based coordination protocol, scaffolding, launch instructions, a coordinator that loops until everyone's done, and a synthesis. The coordinator's polling interval is **auto-tuned to your project's actual size** — not a fixed guess.
 
 Works in any git project. Nothing is hardcoded to a specific codebase, person, or domain.
 
@@ -57,11 +57,11 @@ Describe what you want investigated. Example: *"I want a thorough read of this c
 
 ### 2. Decompose
 
-Fleet asks you to confirm the agent breakdown — how many agents, what each one focuses on, whether any do web research (they run longer). You can adjust before scaffolding.
+The skill asks you to confirm the agent breakdown — how many agents, what each one focuses on, whether any do web research (they run longer). You can adjust before scaffolding.
 
 ### 3. Scaffold
 
-Fleet creates `.fleet/<run-name>/` in your current project:
+The skill creates `.fleet/<run-name>/` in your current project:
 
 ```
 .fleet/
@@ -78,11 +78,11 @@ Fleet creates `.fleet/<run-name>/` in your current project:
     _SYNTHESIS.md            ← coordinator writes here when all done
 ```
 
-**You fill in the prompt files** — your project-specific questions, file paths, what to verify. Fleet supplies the scaffolding and protocol text around them.
+**You fill in the prompt files** — your project-specific questions, file paths, what to verify. The skill supplies the scaffolding and protocol text around them.
 
 ### 4. Launch
 
-Fleet emits one paste-line per terminal:
+The skill emits one paste-line per terminal:
 
 ```
 Terminal 1: claude --dangerously-skip-permissions
@@ -95,7 +95,7 @@ Terminal 3: claude --dangerously-skip-permissions
   → Read .fleet/my-investigation/prompt-2-datamodel.md and execute it fully.
 ```
 
-Paste, walk away. The fleet runs hands-off.
+Paste, walk away. The agents run hands-off.
 
 ### 5. Coordinate (auto)
 
@@ -140,7 +140,7 @@ The coordinator writes `BOARD.md` and `_SYNTHESIS.md`. Each investigator writes 
 
 ## Skipping the coordinator
 
-The coordinator is optional. If you skip it, the five report files are still self-contained. When all agents finish, run synthesis manually from any session:
+The coordinator is optional. If you skip it, the report files are still self-contained. When all agents finish, run synthesis manually from any session:
 
 ```
 Read .fleet/<run-name>/prompt-coordinator.md and write the synthesis now.
