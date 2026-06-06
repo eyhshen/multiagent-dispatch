@@ -8,12 +8,45 @@ Works in any git project. Nothing is hardcoded to a specific codebase, person, o
 
 ---
 
-## What it does
+## Why this instead of subagents?
 
-You open several Claude Code terminals. Each runs one focused agent. The agents coordinate through files instead of sharing context — no two agents write the same file, so parallel terminals never clobber each other. A coordinator loops in terminal 1, watches the status board, routes cross-agent questions, and when every agent reports `DONE`, writes a combined synthesis brief.
+Most multi-agent setups (Claude subagents, LangGraph, etc.) lock you into one model and one provider. `multiagent-dispatch` doesn't.
+
+**Any agent can be a doer.** Because coordination happens through plain files — not API calls or shared memory — each terminal can run a completely different AI:
 
 ```
-Terminal 1 — coordinator (CEO)     ← you invoke /fleet here
+Terminal 1 (coordinator) — Claude Code     /dispatch
+Terminal 2 (auth agent)  — Codex CLI       codex "Read prompt-1-auth.md and execute it."
+Terminal 3 (DB agent)    — Gemini CLI      gemini "Read prompt-2-db.md and execute it."
+Terminal 4 (API agent)   — Claude Code     claude --dangerously-skip-permissions
+```
+
+Mix and match: use Gemini for long-context reads, Codex for overnight runs, Claude for reasoning-heavy tasks. Each agent brings its strengths to its piece of the investigation — something a single-model subagent system can't do.
+
+**Automatic communication channels — no manual relay.** Agents don't need to share a context or even run the same model to communicate. The protocol builds the channels in:
+
+- **Status board** (`BOARD.md`) — every agent's STATUS is visible in real time. The coordinator polls it automatically; you never check in manually.
+- **@-tag routing** — if agent 2 needs something from agent 3, it writes `@agent-3: does X apply here?` in its own report. The coordinator picks it up on the next sweep and posts it to the board. Agent 3 sees it and answers in its own report. Zero human relay.
+- **STATUS headers** — each report's first line is `STATUS: IN_PROGRESS | DONE`. Completion is detected automatically — the coordinator synthesizes the moment all agents are done.
+
+**vs. Claude subagents:**
+
+| | multiagent-dispatch | Claude subagents |
+|---|---|---|
+| Agent variety | Any CLI (Claude, Codex, Gemini, Cursor…) | Claude only |
+| Communication | File-based, automatic via coordinator | Shared context in one session |
+| Context isolation | Full — each terminal is independent | Partial — subagents share parent context |
+| Overnight / unattended | Yes — each terminal runs independently | Depends on session staying open |
+| Cost control | Route cheap tasks to cheaper models | Single model for everything |
+
+---
+
+## What it does
+
+You open several terminals. Each runs one focused agent. The agents coordinate through files — no two agents write the same file, so parallel terminals never clobber each other. A coordinator loops in terminal 1, watches the status board, routes cross-agent questions, and when every agent reports `DONE`, writes a combined synthesis brief.
+
+```
+Terminal 1 — coordinator (CEO)     ← invoke /dispatch here
 Terminal 2 — agent: "auth flows"
 Terminal 3 — agent: "data model"
 Terminal 4 — agent: "API surface"
@@ -28,18 +61,18 @@ Each agent gets: a focused question, a writable report file, and a protocol to r
 **Personal (just you):**
 
 ```bash
-mkdir -p ~/.claude/skills/fleet
-cp SKILL.md ~/.claude/skills/fleet/SKILL.md
+mkdir -p ~/.claude/skills/dispatch
+cp SKILL.md ~/.claude/skills/dispatch/SKILL.md
 ```
 
 **Project-local (shared with your team via `.claude/`):**
 
 ```bash
-mkdir -p .claude/skills/fleet
-cp SKILL.md .claude/skills/fleet/SKILL.md
+mkdir -p .claude/skills/dispatch
+cp SKILL.md .claude/skills/dispatch/SKILL.md
 ```
 
-Once installed, `/fleet` becomes available in any Claude Code session started in (or below) that directory.
+Once installed, `/dispatch` becomes available in any Claude Code session started in (or below) that directory.
 
 ---
 
@@ -50,7 +83,7 @@ Once installed, `/fleet` becomes available in any Claude Code session started in
 Open a Claude Code terminal in your project. Type:
 
 ```
-/fleet
+/dispatch
 ```
 
 Describe what you want investigated. Example: *"I want a thorough read of this codebase before the 2.0 launch — auth security, data model assumptions, API surface, and what's genuinely done vs in-progress."*
@@ -82,16 +115,16 @@ The skill creates `.fleet/<run-name>/` in your current project:
 
 ### 4. Launch
 
-The skill emits one paste-line per terminal:
+The skill emits one paste-line per terminal. Each terminal can be any agent:
 
 ```
-Terminal 1: claude --dangerously-skip-permissions
+Terminal 1 (coordinator): claude --dangerously-skip-permissions
   → Read .fleet/my-investigation/prompt-coordinator.md and execute it fully using the /loop skill.
 
-Terminal 2: claude --dangerously-skip-permissions
+Terminal 2: claude --dangerously-skip-permissions    # or: codex / gemini / cursor
   → Read .fleet/my-investigation/prompt-1-auth.md and execute it fully.
 
-Terminal 3: claude --dangerously-skip-permissions
+Terminal 3: claude --dangerously-skip-permissions    # or: codex / gemini / cursor
   → Read .fleet/my-investigation/prompt-2-datamodel.md and execute it fully.
 ```
 

@@ -1,11 +1,11 @@
 ---
-name: fleet
+name: dispatch
 version: 1.0.0
 description: |
-  Launch a hands-off, multi-terminal investigation fleet: decompose one big question into N
+  Launch a hands-off, multi-terminal investigation: decompose one big question into N
   focused agents running in parallel terminals, coordinate them through files (no clobbering),
   and synthesize their findings into one combined brief — with the coordinator's poll interval
-  auto-tuned to your project's size. Use when asked to "run a fleet", "multi-agent investigation",
+  auto-tuned to your project's size. Use when asked to "dispatch agents", "multi-agent investigation",
   "hands-off analysis", "task several agents in parallel", "fan out terminals", "deep dive with
   multiple agents", or "coordinate parallel research".
 triggers:
