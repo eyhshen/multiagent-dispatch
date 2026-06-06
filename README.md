@@ -1,0 +1,154 @@
+# fleet
+
+A Claude Code skill for **hands-off, multi-terminal investigations**.
+
+You bring the questions. `fleet` handles everything around them: decomposition guidance, the file-based coordination protocol, scaffolding, launch instructions, a coordinator that loops until everyone's done, and a synthesis. The coordinator's polling interval is **auto-tuned to your project's actual size** — not a fixed guess.
+
+Works in any git project. Nothing is hardcoded to a specific codebase, person, or domain.
+
+---
+
+## What it does
+
+You open several Claude Code terminals. Each runs one focused agent. The agents coordinate through files instead of sharing context — no two agents write the same file, so parallel terminals never clobber each other. A coordinator loops in terminal 1, watches the status board, routes cross-agent questions, and when every agent reports `DONE`, writes a combined synthesis brief.
+
+```
+Terminal 1 — coordinator (CEO)     ← you invoke /fleet here
+Terminal 2 — agent: "auth flows"
+Terminal 3 — agent: "data model"
+Terminal 4 — agent: "API surface"
+```
+
+Each agent gets: a focused question, a writable report file, and a protocol to read first. You get: one `_SYNTHESIS.md` that integrates everything.
+
+---
+
+## Install
+
+**Personal (just you):**
+
+```bash
+mkdir -p ~/.claude/skills/fleet
+cp SKILL.md ~/.claude/skills/fleet/SKILL.md
+```
+
+**Project-local (shared with your team via `.claude/`):**
+
+```bash
+mkdir -p .claude/skills/fleet
+cp SKILL.md .claude/skills/fleet/SKILL.md
+```
+
+Once installed, `/fleet` becomes available in any Claude Code session started in (or below) that directory.
+
+---
+
+## Usage walkthrough
+
+### 1. Invoke
+
+Open a Claude Code terminal in your project. Type:
+
+```
+/fleet
+```
+
+Describe what you want investigated. Example: *"I want a thorough read of this codebase before the 2.0 launch — auth security, data model assumptions, API surface, and what's genuinely done vs in-progress."*
+
+### 2. Decompose
+
+Fleet asks you to confirm the agent breakdown — how many agents, what each one focuses on, whether any do web research (they run longer). You can adjust before scaffolding.
+
+### 3. Scaffold
+
+Fleet creates `.fleet/<run-name>/` in your current project:
+
+```
+.fleet/
+  my-investigation/
+    PROTOCOL.md              ← single-writer rules, every agent reads this first
+    BOARD.md                 ← coordinator-owned status board
+    prompt-coordinator.md    ← coordinator launch prompt
+    prompt-1-auth.md         ← agent 1 launch prompt (you fill in your questions)
+    prompt-2-datamodel.md    ← agent 2 launch prompt
+    prompt-3-api.md          ← agent 3 launch prompt
+    report-auth.md           ← agent 1 writes here (created empty)
+    report-datamodel.md      ← agent 2 writes here
+    report-api.md            ← agent 3 writes here
+    _SYNTHESIS.md            ← coordinator writes here when all done
+```
+
+**You fill in the prompt files** — your project-specific questions, file paths, what to verify. Fleet supplies the scaffolding and protocol text around them.
+
+### 4. Launch
+
+Fleet emits one paste-line per terminal:
+
+```
+Terminal 1: claude --dangerously-skip-permissions
+  → Read .fleet/my-investigation/prompt-coordinator.md and execute it fully using the /loop skill.
+
+Terminal 2: claude --dangerously-skip-permissions
+  → Read .fleet/my-investigation/prompt-1-auth.md and execute it fully.
+
+Terminal 3: claude --dangerously-skip-permissions
+  → Read .fleet/my-investigation/prompt-2-datamodel.md and execute it fully.
+```
+
+Paste, walk away. The fleet runs hands-off.
+
+### 5. Coordinate (auto)
+
+The coordinator loops, reading STATUS headers from each report file. When an agent posts a question for another agent (`@auth: does the session token expire?`), the coordinator copies it to `BOARD.md`. Agents check the board and answer in their own reports.
+
+When all reports read `STATUS: DONE`, the coordinator writes `_SYNTHESIS.md` and stops.
+
+### 6. Read the synthesis
+
+`_SYNTHESIS.md` contains:
+- One decisive TL;DR sentence per agent stream
+- Conflicts and cross-findings (where agents disagree or reinforce — usually the highest-value insight)
+- A single recommended next-step sequence spanning all streams
+
+---
+
+## Dynamic loop interval
+
+The coordinator's sweep interval is **computed from your project's size**, not hardcoded.
+
+| Project size | Files / LOC | Expected per-agent time | Sweep interval | vs. naive 1200s |
+|---|---|---|---|---|
+| Small | <200 files or <20k LOC | ~5 min | **~100s** | 12× faster |
+| Medium | 200–800 files or 20–80k LOC | ~10 min | **~200s** | 6× faster |
+| Large | >800 files or >80k LOC | ~18 min | **270s** (cache ceiling) | 4× faster |
+
+The **270s ceiling** is deliberate: Claude's prompt cache has a ~5-minute TTL. Sweeps under 270s keep the coordinator's context cached — faster and cheaper per sweep.
+
+After the first calibration sweep (~90s), the coordinator adjusts from observed velocity. If agents are finishing faster than estimated, the interval tightens. If they're slow, it widens toward the heartbeat.
+
+---
+
+## The single-writer rule
+
+This is the core invariant that prevents parallel terminals from clobbering each other:
+
+> **Every file in the run folder has exactly one agent allowed to write it. Read freely. Write only your own file.**
+
+The coordinator writes `BOARD.md` and `_SYNTHESIS.md`. Each investigator writes only their assigned `report-<slug>.md`. Cross-agent questions are routed through the board — never by writing into someone else's file.
+
+---
+
+## Skipping the coordinator
+
+The coordinator is optional. If you skip it, the five report files are still self-contained. When all agents finish, run synthesis manually from any session:
+
+```
+Read .fleet/<run-name>/prompt-coordinator.md and write the synthesis now.
+All reports are DONE — skip the loop, go straight to _SYNTHESIS.md.
+```
+
+---
+
+## License
+
+MIT — see `LICENSE`.
